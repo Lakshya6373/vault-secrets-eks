@@ -1,0 +1,46 @@
+# Example: Deployment with Vault Agent Injector annotations
+# Secrets are injected as files in /vault/secrets/
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sample-app-vault
+  namespace: sample-app-dev
+  labels:
+    app.kubernetes.io/name: sample-app-vault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sample-app-vault
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sample-app-vault
+      annotations:
+        # Enable Vault Agent Injector
+        vault.hashicorp.com/agent-inject: "true"
+        # Vault role to authenticate as
+        vault.hashicorp.com/role: "sample-app"
+        # Secret to inject
+        vault.hashicorp.com/agent-inject-secret-db-creds: "secret/data/sample-app/db"
+        # Template to render the secret as a file
+        vault.hashicorp.com/agent-inject-template-db-creds: |
+          {{- with secret "secret/data/sample-app/db" -}}
+          DB_HOST={{ .Data.data.host }}
+          DB_USER={{ .Data.data.username }}
+          DB_PASS={{ .Data.data.password }}
+          DB_NAME={{ .Data.data.database }}
+          {{- end -}}
+    spec:
+      serviceAccountName: sample-app
+      containers:
+        - name: app
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+          # App reads secrets from this file
+          volumeMounts: []
+          # Secret is at /vault/secrets/db-creds (added by injector)
+          env:
+            - name: DB_CREDS_FILE
+              value: "/vault/secrets/db-creds"
